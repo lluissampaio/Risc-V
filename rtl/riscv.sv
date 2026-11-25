@@ -41,14 +41,17 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
     
     program_counter program_counter(clk,reset,pc_next,pc);
     instr_mem #(.PROGRAM_FILE(PROGRAM_FILE)) instr_mem(pc,instr);
+    
     regfile regfile(clk, reset, we, instr[19:15], instr[24:20], instr[11:7], wd, rd1, rd2);
     control_unit control(instr[6:0],instr[14:12],instr[30], we, mem_write,mem_read, jump, alu_op,alu_src, write_back);
+    imm_generator imm_generator(instr,imm);
+    
+    mux2 AluSrc(rd2,imm,alu_src,regB); 
     alu alu(regA,regB,alu_op,result,zero);
-    data_mem #(.PROGRAM_FILE(PROGRAM_FILE)) data_mem(clk,mem_write,mem_read,instr[14:12],result,rd2,read_data);
-    imm_generator imm_generator(instr,imm); 
     jump_module jump_module(jump,zero,instr[14:12],pc_4,pc_imm,result,pc_next);
     
-    mux2 AluSrc(rd2,imm,alu_src,regB);
+    data_mem #(.PROGRAM_FILE(PROGRAM_FILE)) data_mem(clk,mem_write,mem_read,instr[14:12],result,rd2,read_data);
+    
     mux5 WriteBack(result,read_data,pc_4,pc_imm,imm,write_back,wd); 
 
 endmodule
