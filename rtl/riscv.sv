@@ -16,7 +16,7 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
         logic [31:0] rd2;
         logic [31:0] imm;
         logic [31:0] pc_imm;
-        logic [4:0] rd;
+        logic [4:0] rd,rs1,rs2;
         logic we,mem_write,mem_read,alu_src;
         logic [1:0] jump;
         logic [3:0] alu_op;
@@ -84,20 +84,28 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
     logic [31:0] pc_4, pc_imm;
     logic [2:0] funct3;
 
+    logic foward_aluA, foward_aluB;
+
+    logic [31:0] aux;
+
     program_counter program_counter(clk,reset,pc_next,pc);
     assign pc_4 = pc + 4;
     instr_mem #(.PROGRAM_FILE(PROGRAM_FILE)) instr_mem(pc,instr);
 
     assign rd = if_id.instr[11:7];
     assign funct3 = if_id.instr[14:12];
-    regfile regfile(clk, reset, mem_wb.we, if_id.instr[19:15], if_id.instr[24:20], mem_wb.rd, wd, rd1, rd2);
-    assign regA = rd1;
+    assign rs1 = if_id.instr[19:15];
+    assign rs2 = if_id.instr[24:20];
+    regfile regfile(clk, reset, mem_wb.we, rs1, rs2, mem_wb.rd, wd, rd1, rd2);
     control_unit control(if_id.instr[6:0],funct3,if_id.instr[30], we, mem_write,mem_read, jump, alu_op,alu_src, write_back);
     imm_generator imm_generator(if_id.instr,imm);
     assign pc_imm = if_id.pc + imm;
 
-    mux2 AluSrc(id_ex.rd2,id_ex.imm,id_ex.alu_src,regB); 
-    alu alu(id_ex.regA,regB,id_ex.alu_op,result,zero);
+    hazard_unit hazard_unit(ex_mem.we, id_ex.rs1, id_ex.rs2, ex_mem.rd, foward_aluA, foward_aluB);
+    mux2 AluSrc(id_ex.rd2,id_ex.imm,id_ex.alu_src,aux); 
+    assign regA = foward_aluA ? ex_mem.result : id_ex.regA;
+    assign regB = foward_aluB ? ex_mem.result : regB;
+    alu alu(regA,regB,id_ex.alu_op,result,zero);
     jump_module jump_module(id_ex.jump,zero,id_ex.funct3,id_ex.pc_4,id_ex.pc_imm,result,pc_next);
     
     data_mem #(.PROGRAM_FILE(PROGRAM_FILE)) data_mem(clk,ex_mem.mem_write,ex_mem.mem_read,ex_mem.funct3,ex_mem.result,ex_mem.rd2,read_data);
@@ -117,8 +125,9 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
         if (reset) id_ex <= '0;
         else begin
             id_ex.pc_4       <= if_id.pc_4;
+
             id_ex.funct3     <= funct3;
-            id_ex.regA       <= regA;
+            id_ex.regA       <= rd1;
             id_ex.rd2        <= rd2;
             id_ex.imm        <= imm;
             id_ex.pc_imm     <= pc_imm;
@@ -130,6 +139,8 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
             id_ex.jump       <= jump;
             id_ex.alu_op     <= alu_op;
             id_ex.write_back <= write_back;
+            id_ex.rs1        <= rs1;
+            id_ex.rs2        <= rs2;   
         end
     end
 
@@ -139,7 +150,6 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
             ex_mem.pc_4       <= id_ex.pc_4;
             ex_mem.pc_imm     <= id_ex.pc_imm;
             ex_mem.imm        <= id_ex.imm;
-            ex_mem.result     <= result;
             ex_mem.funct3     <= id_ex.funct3;
             ex_mem.rd2        <= id_ex.rd2;
             ex_mem.rd         <= id_ex.rd;
@@ -147,6 +157,8 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
             ex_mem.mem_write  <= id_ex.mem_write;
             ex_mem.mem_read   <= id_ex.mem_read;
             ex_mem.write_back <= id_ex.write_back;
+
+            ex_mem.result     <= result;
         end
     end
 
@@ -160,6 +172,7 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
             mem_wb.rd         <= ex_mem.rd;
             mem_wb.we         <= ex_mem.we;
             mem_wb.write_back <= ex_mem.write_back;
+
             mem_wb.read_data  <= read_data;
         end
     end
