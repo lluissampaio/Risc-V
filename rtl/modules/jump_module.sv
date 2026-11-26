@@ -3,6 +3,7 @@ module jump_module(
     input logic flag_zero,
     input logic [2:0] funct3,
     input logic [31:0] pc_4, pc_imm, alu_result,
+    output logic jump_taken,
     output logic [31:0] pc_next
 );
     always_comb begin 
@@ -24,6 +25,7 @@ module jump_module(
             2'b10: pc_next = pc_imm; // Basic pc+imm instruction
             2'b11: pc_next = {alu_result[31:1], 1'b0}; // jalr instruction (LSb forced to 0)
         endcase
+        jump_taken = pc_4 != pc_next ? 1'b1 : 1'b0;
     end
 
 endmodule

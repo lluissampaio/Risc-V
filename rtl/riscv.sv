@@ -88,8 +88,12 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
 
     logic [31:0] aux;
 
-    program_counter program_counter(clk,reset,pc_next,pc);
+    logic jump_taken;
+    logic [31:0] jump_target;
+
     assign pc_4 = pc + 4;
+    assign pc_next = jump_taken ? jump_target : pc_4;
+    program_counter program_counter(clk,reset,pc_next,pc);
     instr_mem #(.PROGRAM_FILE(PROGRAM_FILE)) instr_mem(pc,instr);
 
     assign rd = if_id.instr[11:7];
@@ -101,19 +105,19 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
     imm_generator imm_generator(if_id.instr,imm);
     assign pc_imm = if_id.pc + imm;
 
-    hazard_unit hazard_unit(ex_mem.we, id_ex.rs1, id_ex.rs2, ex_mem.rd, foward_aluA, foward_aluB);
-    mux2 AluSrc(id_ex.rd2,id_ex.imm,id_ex.alu_src,aux); 
+    hazard_unit hazard_unit(ex_mem.we, id_ex.rs1, id_ex.rs2, ex_mem.rd, foward_aluA, foward_aluB); 
     assign regA = foward_aluA ? ex_mem.result : id_ex.regA;
-    assign regB = foward_aluB ? ex_mem.result : regB;
+    assign aux  = foward_aluB ? ex_mem.result : id_ex.rd2;
+    mux2 AluSrc(aux, id_ex.imm, id_ex.alu_src, regB);
     alu alu(regA,regB,id_ex.alu_op,result,zero);
-    jump_module jump_module(id_ex.jump,zero,id_ex.funct3,id_ex.pc_4,id_ex.pc_imm,result,pc_next);
+    jump_module jump_module(id_ex.jump,zero,id_ex.funct3,id_ex.pc_4,id_ex.pc_imm,result,jump_taken, jump_target);
     
     data_mem #(.PROGRAM_FILE(PROGRAM_FILE)) data_mem(clk,ex_mem.mem_write,ex_mem.mem_read,ex_mem.funct3,ex_mem.result,ex_mem.rd2,read_data);
     
     mux5 WriteBack(mem_wb.result,mem_wb.read_data,mem_wb.pc_4,mem_wb.pc_imm,mem_wb.imm,mem_wb.write_back,wd); 
 
     always_ff @(posedge clk) begin
-        if (reset) if_id <= '0;
+        if (reset || jump_taken) if_id <= '0;
         else begin
             if_id.pc    <= pc;
             if_id.pc_4  <= pc_4;
@@ -122,7 +126,7 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
     end
 
     always_ff @(posedge clk) begin
-        if (reset) id_ex <= '0;
+        if (reset || jump_taken) id_ex <= '0;
         else begin
             id_ex.pc_4       <= if_id.pc_4;
 
