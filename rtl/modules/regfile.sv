@@ -11,8 +11,11 @@ module regfile (
 
     always_comb begin
         if (rs1 == 5'd0) rd1 = 32'd0;
+        else if (we && (rd==rs1)) rd1 = wd;
         else rd1 = registers [rs1];
+        
         if (rs2 == 5'd0) rd2 = 32'd0;
+        else if (we && (rd==rs2)) rd2 = wd;
         else rd2 = registers [rs2];
     end    
 
