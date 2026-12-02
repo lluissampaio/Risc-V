@@ -84,7 +84,7 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
     logic [31:0] pc_4, pc_imm;
     logic [2:0] funct3;
 
-    logic foward_aluA, foward_aluB;
+    logic [1:0] foward_aluA, foward_aluB;
     logic stall;
 
     logic [31:0] aux;
@@ -117,12 +117,16 @@ module riscv #( parameter PROGRAM_FILE = "tb/hex/program1.hex")(
         .rs2_ex      (id_ex.rs2),
         .we_mem      (ex_mem.we),
         .rd_mem      (ex_mem.rd),
+        
+        .rd_wb       (mem_wb.rd),
+        .we_wb       (mem_wb.we),
+        
         .foward_aluA (foward_aluA),
         .foward_aluB (foward_aluB)
     );
     
-    assign regA = foward_aluA ? ex_mem.result : id_ex.regA;
-    assign aux  = foward_aluB ? ex_mem.result : id_ex.rd2;
+    mux3 ForwardA(id_ex.regA,ex_mem.result,wd,foward_aluA,regA);
+    mux3 ForwardB(id_ex.rd2,ex_mem.result,wd,foward_aluB,aux);
     mux2 AluSrc(aux, id_ex.imm, id_ex.alu_src, regB);
     alu alu(regA,regB,id_ex.alu_op,result,zero);
     jump_module jump_module(id_ex.jump,zero,id_ex.funct3,id_ex.pc_4,id_ex.pc_imm,result,jump_taken, jump_target);
