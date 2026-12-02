@@ -7,6 +7,8 @@ module riscv_tb #(
     int   cycles = 0;
     int   errors = 0;
     logic halted = 0;
+    logic [31:0] halt_pc;
+    logic [31:0] halt_instr;
 
     riscv #(.PROGRAM_FILE(PROGRAM_FILE)) dut(
         .clk(clk),
@@ -32,8 +34,8 @@ module riscv_tb #(
     endtask
 
     task automatic check_pc(input logic [31:0] expected);
-        if (dut.pc !== expected) begin
-            $display("[FAIL] PC: expected 0x%08h, got 0x%08h", expected, dut.pc);
+        if (halt_pc !== expected) begin
+            $display("[FAIL] PC: expected 0x%08h, got 0x%08h", expected, halt_pc);
             errors++;
         end
     endtask
@@ -48,13 +50,25 @@ module riscv_tb #(
         while (!halted && (cycles < MAX_CYCLES)) begin
             #1;
             // Stop if end of loaded program (uninitialized instruction memory),
-            // ecall (00000073) / ebreak (00100073), or parked on a self-loop (pc_next == pc)
-            if ((^dut.instr === 1'bx) ||
-                (dut.instr === 32'h00000073) ||
-                (dut.instr === 32'h00100073) ||
-                (dut.pc_next === dut.pc)) begin
-                halted = 1;
+            // ecall (00000073) / ebreak (00100073), or parked on a self-loop (pc_next == pc),
+            // ignoring speculative fetches when a branch/jump in EX is taken.
+            if ((dut.jump_taken !== 1'b1) &&
+                ((^dut.instr === 1'bx) ||
+                 (dut.instr === 32'h00000073) ||
+                 (dut.instr === 32'h00100073) ||
+                 (dut.pc_next === dut.pc))) begin
+                halt_pc    = dut.pc;
+                halt_instr = dut.instr;
+                halted     = 1;
             end else begin
+                @(posedge clk);
+                cycles++;
+            end
+        end
+
+        // Drain the 5-stage pipeline (ID, EX, MEM, WB) so prior instructions finish writing back
+        if (halted) begin
+            repeat (4) begin
                 @(posedge clk);
                 cycles++;
             end
@@ -66,7 +80,7 @@ module riscv_tb #(
             $display("x%0d = 0x%08h", i, dut.regfile.registers[i]);
         for (int i = 0; i < 4; i++)
             $display("mem[%0d] = 0x%08h", i, dut.data_mem.mem[i]);
-        $display("PC = 0x%08h (completed in %0d cycles)", dut.pc, cycles);
+        $display("PC = 0x%08h (completed in %0d cycles)", halt_pc, cycles);
 
         // Self-checking assertions per test program
         if (PROGRAM_FILE == "tb/hex/program1.hex") begin
@@ -119,9 +133,14 @@ module riscv_tb #(
             check_reg(11, 32'h00000007);
             check_reg(20, 32'h00000000);
             check_pc(32'h00000064);
-        end else if (dut.instr === 32'h00000073) begin
-            // Standard riscv-tests pass convention: a0 (x10) == 0 on ecall
-            check_reg(10, 32'h00000000);
+        end else begin
+            if (halt_instr !== 32'h00000073) begin
+                $display("[FAIL] Program halted without ecall (PC=0x%08h, instr=0x%08h)", halt_pc, halt_instr);
+                errors++;
+            end else begin
+                // Standard riscv-tests pass convention: a0 (x10) == 0 on ecall
+                check_reg(10, 32'h00000000);
+            end
         end
 
         if (cycles >= MAX_CYCLES) begin
