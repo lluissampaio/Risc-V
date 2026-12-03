@@ -63,19 +63,7 @@ Execution is split into **five pipeline stages** so that up to five instructions
 4. **MEM (Memory Access):** `data_mem` performs synchronous stores (`sb`, `sh`, `sw`) and combinational loads (`lb`, `lh`, `lw`, `lbu`, `lhu`). `ExMemFwd` (`mux5`) selects the true write-back value of the instruction in `ex_mem` (`result`, `pc_4`, `pc_imm`, or `imm`) for forwarding to `EX`.
 5. **WB (Write-Back):** `WriteBack` (`mux5`) selects the final value `wd` written back to `regfile` at address `mem_wb.rd` when `mem_wb.we` is asserted.
 
-```text
-   IF          |       ID          |           EX            |      MEM       |    WB
-               |                   |                         |                |
-+----+  +----+ | +--------------+  | +-------+  +----+       | +----------+   | +------+
-| PC |->|IMEM|-|->| control_unit |-|->|FwdA/B|->|ALU |-------|-| data_mem |---|-| mux5 |
-+----+  +----+ | | regfile      |  | |mux3  |  +----+       | +----------+   | | (WB) |
-  ^            | | imm_gen      |  | |AluSrc|  |jump_module | | ExMemFwd     | +--+---+
-  |            | +--------------+  | +-------+  +-----+------+ | (mux5)       |    |
-  |            IF/ID             ID/EX                |      EX/MEM        MEM/WB  |
-  +----------------- jump_taken / jump_target --------+                            |
-               ^  (flush IF/ID & ID/EX)               ^                            |
-               +------ hazard_unit (stall / fwd) -----+-------- wd (to regfile) ---+
-```
+![5-Stage Pipelined RV32I Architecture](docs/pipeline_architecture.png)
 
 **Main design choices:**
 
@@ -353,7 +341,9 @@ Risc-V/
 ├── report.md
 ├── docs/
 │   ├── CPU_RiscV_ReferenceCard_2024.pdf
-│   └── RiscV_ReferenceCard_2024.pdf
+│   ├── RiscV_ReferenceCard_2024.pdf
+│   ├── pipeline_architecture.drawio
+│   └── pipeline_architecture.png
 ├── rtl/
 │   ├── riscv.sv
 │   └── modules/
